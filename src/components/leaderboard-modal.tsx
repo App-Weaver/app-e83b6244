@@ -1,11 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { hasHubApiBackend } from "@/lib/hub-bridge";
 import type { LeaderboardResponse } from "@/lib/leaderboard";
 import {
-  getCareerTier,
   getPeerageById,
   getTitleForGender,
   type GenderChoice,
@@ -23,6 +22,9 @@ interface LeaderboardModalProps {
   onClose: () => void;
   isSignedIn: boolean;
   authConfigured: boolean;
+  guestId: string;
+  guestName: string;
+  onSaveGuestName: (name: string) => Promise<void>;
   progress: PlayerProgress;
   gender: GenderChoice;
   muted: boolean;
@@ -55,7 +57,9 @@ function LeaderboardModalContent({
   onClose,
   isSignedIn,
   authConfigured,
-  progress,
+  guestId,
+  guestName,
+  onSaveGuestName,
   gender,
   muted,
 }: LeaderboardModalProps) {
@@ -68,6 +72,10 @@ function LeaderboardModalContent({
   const [data, setData] = useState<LeaderboardResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(() => hasHubApiBackend());
   const [error, setError] = useState<string | null>(null);
+
+  const [draftName, setDraftName] = useState(guestName);
+  const [savingName, setSavingName] = useState(false);
+  const [nameSaved, setNameSaved] = useState(false);
 
   const handleRefresh = useCallback(() => {
     setLoading(hasHubApiBackend());
@@ -105,7 +113,12 @@ function LeaderboardModalContent({
       };
     }
 
-    void fetch(`/api/leaderboard?date=${encodeURIComponent(selectedDate)}`, {
+    const params = new URLSearchParams({ date: selectedDate });
+    if (!isSignedIn && guestId) {
+      params.set("guestId", guestId);
+    }
+
+    void fetch(`/api/leaderboard?${params.toString()}`, {
       cache: "no-store",
     })
       .then((res) => {
@@ -128,18 +141,31 @@ function LeaderboardModalContent({
     return () => {
       cancelled = true;
     };
-  }, [selectedDate, refreshNonce]);
+  }, [selectedDate, refreshNonce, isSignedIn, guestId]);
+
+  async function handleSubmitGuestName(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const cleaned = draftName.trim().slice(0, 32);
+    if (!cleaned || savingName) return;
+    setSavingName(true);
+    setNameSaved(false);
+    try {
+      await onSaveGuestName(cleaned);
+      setNameSaved(true);
+      handleRefresh();
+      setTimeout(() => setNameSaved(false), 2000);
+    } finally {
+      setSavingName(false);
+    }
+  }
 
   const edition = getDailyEditionNumber(selectedDate);
   const isToday = selectedDate === todayKey;
   const canGoBack = selectedDate > minDateKey;
   const canGoForward = selectedDate < todayKey;
 
-  const localCareerTier = getCareerTier(progress.careerPoints);
-  const localCareerTitle = getTitleForGender(localCareerTier, gender);
-  const localDailyRun = progress.recentRuns.find(
-    (r) => r.mode === "daily" && r.dailyDate === selectedDate,
-  );
+  const standingDaily = data?.currentUserDaily ?? null;
+  const standingOverall = data?.currentUserOverall ?? null;
 
   return (
     <div
@@ -255,85 +281,101 @@ function LeaderboardModalContent({
 
         {/* Body */}
         <div className="flex-1 space-y-3 overflow-y-auto px-5 py-4">
-          {/* Your Standing Banner */}
-          <div className="rounded-xl border border-gold/45 bg-gold-soft/45 px-3.5 py-2.5">
-            {isSignedIn ? (
-              tab === "daily" ? (
-                data?.currentUserDaily ? (
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <p className="text-[10px] font-bold tracking-wider text-amber-900 uppercase">
-                        Your Daily Standing
-                      </p>
-                      <p className="text-sm font-bold text-foreground">
-                        #{data.currentUserDaily.rank} of {data.dailyTotalPlayers}{" "}
-                        <span className="font-normal text-foreground-muted">
-                          •{" "}
-                          {getTitleForGender(
-                            getPeerageById(data.currentUserDaily.rankId),
-                            data.currentUserDaily.gender,
-                          )}
-                        </span>
-                      </p>
-                    </div>
-                    <span className="font-mono text-base font-extrabold text-primary">
-                      {data.currentUserDaily.score}/{data.currentUserDaily.totalQuestions}
-                    </span>
-                  </div>
-                ) : (
-                  <p className="text-xs font-medium text-amber-950">
-                    {isToday
-                      ? "Complete today's Daily Chronicle to claim your place on this board."
-                      : `You did not record a Daily Chronicle score on ${selectedDate}.`}
-                  </p>
-                )
-              ) : data?.currentUserOverall ? (
+          {/* Your Standing Banner (works for both Guests and Signed-in Users!) */}
+          <div className="space-y-2.5 rounded-xl border border-gold/45 bg-gold-soft/45 px-3.5 py-3">
+            {tab === "daily" ? (
+              standingDaily ? (
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <p className="text-[10px] font-bold tracking-wider text-amber-900 uppercase">
-                      Your Overall Standing
+                      Your Daily Standing
                     </p>
                     <p className="text-sm font-bold text-foreground">
-                      #{data.currentUserOverall.rank} of {data.overallTotalPlayers}{" "}
+                      #{standingDaily.rank} of {data?.dailyTotalPlayers ?? 1}{" "}
                       <span className="font-normal text-foreground-muted">
                         •{" "}
                         {getTitleForGender(
-                          getPeerageById(data.currentUserOverall.tierId),
-                          data.currentUserOverall.gender,
+                          getPeerageById(standingDaily.rankId),
+                          standingDaily.gender,
                         )}
                       </span>
                     </p>
                   </div>
-                  <span className="font-mono text-sm font-extrabold text-primary">
-                    {data.currentUserOverall.careerPoints} pts
+                  <span className="font-mono text-base font-extrabold text-primary">
+                    {standingDaily.score}/{standingDaily.totalQuestions}
                   </span>
                 </div>
               ) : (
                 <p className="text-xs font-medium text-amber-950">
-                  Finish a game while signed in to appear on the Overall Peerage leaderboard.
+                  {isToday
+                    ? "Complete today's Daily Chronicle to post your score on this board — no sign-in required."
+                    : `No Daily Chronicle score recorded for you on ${selectedDate}.`}
                 </p>
               )
-            ) : (
-              <div className="flex items-center justify-between gap-3">
-                <div className="min-w-0">
+            ) : standingOverall ? (
+              <div className="flex items-center justify-between gap-2">
+                <div>
                   <p className="text-[10px] font-bold tracking-wider text-amber-900 uppercase">
-                    Playing as Guest
+                    Your Overall Standing
                   </p>
-                  <p className="truncate text-xs text-amber-950">
-                    {tab === "daily" && localDailyRun
-                      ? `Local daily: ${localDailyRun.score}/${localDailyRun.totalQuestions}`
-                      : `Local rank: ${localCareerTitle} (${progress.careerPoints} pts)`}
+                  <p className="text-sm font-bold text-foreground">
+                    #{standingOverall.rank} of {data?.overallTotalPlayers ?? 1}{" "}
+                    <span className="font-normal text-foreground-muted">
+                      •{" "}
+                      {getTitleForGender(
+                        getPeerageById(standingOverall.tierId),
+                        standingOverall.gender,
+                      )}
+                    </span>
                   </p>
                 </div>
-                {authConfigured && (
-                  <Link
-                    href="/auth"
-                    onClick={onClose}
-                    className="tactile-btn inline-flex min-h-[36px] shrink-0 items-center rounded-lg bg-primary px-3 text-xs font-bold text-white hover:bg-primary-dark"
+                <span className="font-mono text-sm font-extrabold text-primary">
+                  {standingOverall.careerPoints} pts
+                </span>
+              </div>
+            ) : (
+              <p className="text-xs font-medium text-amber-950">
+                Finish any game to claim your place on the Overall Peerage leaderboard — no sign-in
+                required.
+              </p>
+            )}
+
+            {/* Guest Display Name Editor (sign-in optional) */}
+            {!isSignedIn && (
+              <div className="border-t border-gold/30 pt-2.5">
+                <form
+                  onSubmit={(e) => void handleSubmitGuestName(e)}
+                  className="flex items-center gap-2"
+                >
+                  <input
+                    type="text"
+                    aria-label="Leaderboard display name"
+                    placeholder="Enter leaderboard name…"
+                    maxLength={32}
+                    value={draftName}
+                    onChange={(e) => setDraftName(e.target.value)}
+                    className="min-h-[38px] flex-1 rounded-lg border border-border-subtle bg-surface px-3 py-1.5 text-xs text-foreground placeholder:text-foreground-muted focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={savingName || !draftName.trim()}
+                    className="tactile-btn inline-flex min-h-[38px] shrink-0 items-center rounded-lg bg-primary px-3 text-xs font-bold text-white hover:bg-primary-dark disabled:opacity-50"
                   >
-                    Sign in
-                  </Link>
-                )}
+                    {savingName ? "Saving…" : nameSaved ? "✓ Saved" : "Save Name"}
+                  </button>
+                </form>
+                <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-amber-900/80">
+                  <span>Playing without an account ({getTitleForGender(getPeerageById(standingOverall?.tierId ?? "villein"), gender)})</span>
+                  {authConfigured && (
+                    <Link
+                      href="/auth"
+                      onClick={onClose}
+                      className="font-semibold text-primary hover:underline"
+                    >
+                      Optional sign-in
+                    </Link>
+                  )}
+                </div>
               </div>
             )}
           </div>
@@ -475,7 +517,7 @@ function LeaderboardModalContent({
                 The Peerage Roll awaits
               </p>
               <p className="mt-1 text-xs text-foreground-muted">
-                Sign in and complete a trivia game to claim your place in the Overall Peerage ranks.
+                Complete a trivia game to claim your place in the Overall Peerage ranks.
               </p>
             </div>
           )}

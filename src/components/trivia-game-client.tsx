@@ -37,6 +37,7 @@ import {
 import {
   createInitialProgress,
   emptyEraCounts,
+  getOrCreateGuestId,
   loadLocalProgress,
   mergeProgress,
   saveLocalProgress,
@@ -78,6 +79,7 @@ export function TriviaGameClient({
   const [peerageOpen, setPeerageOpen] = useState(false);
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
   const [leaderboardTab, setLeaderboardTab] = useState<LeaderboardTab>("daily");
+  const [guestId, setGuestId] = useState("");
 
   // Active game state
   const [activeMode, setActiveMode] = useState<GameMode>("daily");
@@ -101,10 +103,11 @@ export function TriviaGameClient({
     (r) => r.mode === "daily" && r.dailyDate === todayKey,
   );
 
-  // Hydrate local progress & audio preference after mount without sync setState in effect
+  // Hydrate local progress, guest ID & audio preference after mount without sync setState in effect
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setProgress(loadLocalProgress());
+      setGuestId(getOrCreateGuestId());
       setMuted(getStoredMuted());
       setHydrated(true);
     }, 0);
@@ -150,23 +153,87 @@ export function TriviaGameClient({
   const persistProgress = useCallback(
     (next: PlayerProgress, run?: RunRecord) => {
       saveLocalProgress(next);
-      if (!effectiveUser || !hasHubApiBackend()) return;
-      void fetch("/api/progress", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          gender: next.gender,
-          careerPoints: next.careerPoints,
-          gamesPlayed: next.gamesPlayed,
-          bestScore: next.bestScore,
-          bestStreak: next.bestStreak,
-          eraCorrect: next.eraCorrect,
-          eraTotal: next.eraTotal,
-          run,
-        }),
-      }).catch(() => {});
+      if (!hasHubApiBackend()) return;
+
+      if (effectiveUser) {
+        void fetch("/api/progress", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            gender: next.gender,
+            careerPoints: next.careerPoints,
+            gamesPlayed: next.gamesPlayed,
+            bestScore: next.bestScore,
+            bestStreak: next.bestStreak,
+            eraCorrect: next.eraCorrect,
+            eraTotal: next.eraTotal,
+            run,
+          }),
+        }).catch(() => {});
+        return;
+      }
+
+      // Guest leaderboard submission (sign-in optional)
+      const activeGuestId = guestId || getOrCreateGuestId();
+      if (activeGuestId && (run || next.careerPoints > 0 || next.gamesPlayed > 0)) {
+        void fetch("/api/leaderboard", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            guestId: activeGuestId,
+            displayName: next.guestName?.trim() || "Guest Scholar",
+            gender: next.gender ?? "neutral",
+            careerPoints: next.careerPoints,
+            gamesPlayed: next.gamesPlayed,
+            bestScore: next.bestScore,
+            bestStreak: next.bestStreak,
+            run,
+          }),
+        }).catch(() => {});
+      }
     },
-    [effectiveUser],
+    [effectiveUser, guestId],
+  );
+
+  const handleSaveGuestName = useCallback(
+    async (name: string) => {
+      const cleaned = name.trim().slice(0, 32);
+      if (!cleaned) return;
+      const activeGuestId = guestId || getOrCreateGuestId();
+      if (activeGuestId && !guestId) setGuestId(activeGuestId);
+
+      let updated: PlayerProgress = progress;
+      setProgress((prev) => {
+        updated = {
+          ...prev,
+          guestName: cleaned,
+          updatedAt: new Date().toISOString(),
+        };
+        saveLocalProgress(updated);
+        return updated;
+      });
+
+      if (!effectiveUser && activeGuestId && hasHubApiBackend()) {
+        const latestDaily = updated.recentRuns.find(
+          (r) => r.mode === "daily" && r.dailyDate === todayKey,
+        );
+        await fetch("/api/leaderboard", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            guestId: activeGuestId,
+            displayName: cleaned,
+            gender: updated.gender ?? "neutral",
+            careerPoints: updated.careerPoints,
+            gamesPlayed: updated.gamesPlayed,
+            bestScore: updated.bestScore,
+            bestStreak: updated.bestStreak,
+            run: latestDaily,
+          }),
+        }).catch(() => {});
+      }
+    },
+    [effectiveUser, guestId, progress, todayKey],
   );
 
   const handleSelectGender = useCallback(
@@ -378,6 +445,9 @@ export function TriviaGameClient({
           onClose={() => setLeaderboardOpen(false)}
           isSignedIn={Boolean(effectiveUser)}
           authConfigured={authConfigured}
+          guestId={guestId}
+          guestName={progress.guestName ?? ""}
+          onSaveGuestName={handleSaveGuestName}
           progress={progress}
           gender={activeGender}
           muted={muted}
@@ -681,6 +751,9 @@ export function TriviaGameClient({
         onClose={() => setLeaderboardOpen(false)}
         isSignedIn={Boolean(effectiveUser)}
         authConfigured={authConfigured}
+        guestId={guestId}
+        guestName={progress.guestName ?? ""}
+        onSaveGuestName={handleSaveGuestName}
         progress={progress}
         gender={activeGender}
         muted={muted}

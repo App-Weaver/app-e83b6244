@@ -28,6 +28,7 @@ export interface RunRecord {
 
 export interface PlayerProgress {
   gender: GenderChoice | null;
+  guestName?: string;
   careerPoints: number;
   gamesPlayed: number;
   dailyDaysCompleted: string[]; // unique YYYY-MM-DD dates completed
@@ -40,6 +41,26 @@ export interface PlayerProgress {
 }
 
 const STORAGE_KEY = "crown_chronicle_progress_v1";
+const GUEST_ID_KEY = "crown_chronicle_guest_id_v1";
+
+export function getOrCreateGuestId(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    const existing = window.localStorage.getItem(GUEST_ID_KEY);
+    if (existing && /^guest:[a-zA-Z0-9_-]{8,64}$/.test(existing)) {
+      return existing;
+    }
+    const raw =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID().replace(/-/g, "")
+        : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
+    const nextId = `guest:${raw}`;
+    window.localStorage.setItem(GUEST_ID_KEY, nextId);
+    return nextId;
+  } catch {
+    return "";
+  }
+}
 
 export function emptyEraCounts(): EraCountMap {
   return {
@@ -77,6 +98,7 @@ export function loadLocalProgress(): PlayerProgress {
         parsed.gender === "male" || parsed.gender === "female" || parsed.gender === "neutral"
           ? parsed.gender
           : null,
+      guestName: typeof parsed.guestName === "string" ? parsed.guestName.slice(0, 32) : "",
       careerPoints: typeof parsed.careerPoints === "number" ? parsed.careerPoints : 0,
       gamesPlayed: typeof parsed.gamesPlayed === "number" ? parsed.gamesPlayed : 0,
       dailyDaysCompleted: Array.isArray(parsed.dailyDaysCompleted)
@@ -122,6 +144,7 @@ export function mergeProgress(local: PlayerProgress, remote: PlayerProgress): Pl
 
   return {
     gender: remote.gender ?? local.gender,
+    guestName: local.guestName || remote.guestName || "",
     careerPoints: Math.max(local.careerPoints, remote.careerPoints),
     gamesPlayed: Math.max(local.gamesPlayed, remote.gamesPlayed),
     dailyDaysCompleted: Array.from(dailySet).sort(),

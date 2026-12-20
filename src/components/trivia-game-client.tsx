@@ -20,6 +20,7 @@ import {
 } from "@/lib/peerage";
 import {
   ERA_LIST,
+  formatArchiveDateLabel,
   getDailyEditionNumber,
   getDailyQuestions,
   getPracticeQuestions,
@@ -46,6 +47,7 @@ import {
   type PlayerProgress,
   type RunRecord,
 } from "@/lib/storage";
+import { ArchiveModal } from "./archive-modal";
 import { CrestBadge } from "./crest-badge";
 import { LeaderboardModal, type LeaderboardTab } from "./leaderboard-modal";
 import { PeerageModal } from "./peerage-modal";
@@ -77,12 +79,15 @@ export function TriviaGameClient({
   const [muted, setMuted] = useState(false);
   const [eraFilter, setEraFilter] = useState<EraId | "all">("all");
   const [peerageOpen, setPeerageOpen] = useState(false);
+  const [archiveOpen, setArchiveOpen] = useState(false);
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
   const [leaderboardTab, setLeaderboardTab] = useState<LeaderboardTab>("daily");
+  const [leaderboardDate, setLeaderboardDate] = useState<string | undefined>(undefined);
   const [guestId, setGuestId] = useState("");
 
   // Active game state
   const [activeMode, setActiveMode] = useState<GameMode>("daily");
+  const [activeDailyDate, setActiveDailyDate] = useState<string>(() => getTodayDateKey());
   const [activeQuestions, setActiveQuestions] = useState<PlayableQuestion[]>([]);
   const [runKey, setRunKey] = useState(0);
   const [lastEntries, setLastEntries] = useState<AnsweredEntry[]>([]);
@@ -262,22 +267,28 @@ export function TriviaGameClient({
     });
   }, []);
 
-  const startDailyGame = useCallback(() => {
-    playTapSound(muted);
-    triggerHaptic("tap");
-    const questions = getDailyQuestions(todayKey);
-    setActiveMode("daily");
-    setActiveQuestions(questions);
-    setRunKey((k) => k + 1);
-    setPromotedFrom(null);
-    setScreen("playing");
+  const startDailyGame = useCallback(
+    (dateKey?: string) => {
+      const targetDate = dateKey ?? todayKey;
+      playTapSound(muted);
+      triggerHaptic("tap");
+      const questions = getDailyQuestions(targetDate);
+      setArchiveOpen(false);
+      setActiveMode("daily");
+      setActiveDailyDate(targetDate);
+      setActiveQuestions(questions);
+      setRunKey((k) => k + 1);
+      setPromotedFrom(null);
+      setScreen("playing");
 
-    void bridgeRef.current?.reportProgress({
-      date: todayKey,
-      status: "in-progress",
-      updatedAt: new Date().toISOString(),
-    });
-  }, [muted, todayKey]);
+      void bridgeRef.current?.reportProgress({
+        date: targetDate,
+        status: "in-progress",
+        updatedAt: new Date().toISOString(),
+      });
+    },
+    [muted, todayKey],
+  );
 
   const startPracticeGame = useCallback(
     (overrideEra?: EraId | "all") => {
@@ -326,7 +337,7 @@ export function TriviaGameClient({
       const newRun: RunRecord = {
         id: runId,
         mode: activeMode,
-        dailyDate: activeMode === "daily" ? todayKey : null,
+        dailyDate: activeMode === "daily" ? activeDailyDate : null,
         eraFilter: activeMode === "daily" ? "all" : eraFilter,
         score,
         totalQuestions: entries.length,
@@ -340,7 +351,7 @@ export function TriviaGameClient({
 
       const dailyDays = new Set(progress.dailyDaysCompleted);
       if (activeMode === "daily") {
-        dailyDays.add(todayKey);
+        dailyDays.add(activeDailyDate);
       }
 
       const nextCareerPoints = progress.careerPoints + score;
@@ -372,7 +383,7 @@ export function TriviaGameClient({
       if (activeMode === "daily") {
         const title = getTitleForGender(gameTier, genderUsed);
         void bridgeRef.current?.reportProgress({
-          date: todayKey,
+          date: activeDailyDate,
           status: "solved",
           summaryNote: `${score}/${entries.length} — ${title}`,
           metrics: { score, medal: title },
@@ -381,15 +392,22 @@ export function TriviaGameClient({
       }
       void bridgeRef.current?.notifyBreakPoint("round_complete");
     },
-    [activeMode, eraFilter, muted, persistProgress, progress, todayKey],
+    [activeDailyDate, activeMode, eraFilter, muted, persistProgress, progress],
   );
+
+  const activeDailyEdition = useMemo(
+    () => getDailyEditionNumber(activeDailyDate),
+    [activeDailyDate],
+  );
+  const isArchiveDaily = activeMode === "daily" && activeDailyDate !== todayKey;
 
   if (screen === "playing" && activeQuestions.length > 0) {
     return (
       <PlayView
         key={runKey}
         mode={activeMode}
-        dailyEdition={dailyEdition}
+        dailyEdition={activeDailyEdition}
+        dailyLabel={isArchiveDaily ? formatArchiveDateLabel(activeDailyDate, todayKey) : undefined}
         questions={activeQuestions}
         muted={muted}
         onExit={() => {
@@ -407,17 +425,16 @@ export function TriviaGameClient({
       <>
         <ResultsView
           mode={activeMode}
-          dailyEdition={dailyEdition}
-          dailyDate={todayKey}
+          dailyEdition={activeDailyEdition}
+          dailyDate={activeDailyDate}
+          isArchiveDaily={isArchiveDaily}
           entries={lastEntries}
           bestStreak={lastBestStreak}
           gender={activeGender}
           progress={progress}
           promotedFrom={promotedFrom}
-          onPlayAgain={() =>
-            activeMode === "daily" ? startPracticeGame() : startPracticeGame()
-          }
-          onPlayOtherMode={startDailyGame}
+          onPlayAgain={() => startPracticeGame()}
+          onPlayOtherMode={() => startDailyGame(todayKey)}
           onHome={() => {
             playTapSound(muted);
             setScreen("home");
@@ -426,10 +443,15 @@ export function TriviaGameClient({
             playTapSound(muted);
             setPeerageOpen(true);
           }}
-          onOpenLeaderboard={(tab) => {
+          onOpenLeaderboard={(tab, dateKey) => {
             playTapSound(muted);
             setLeaderboardTab(tab);
+            setLeaderboardDate(dateKey);
             setLeaderboardOpen(true);
+          }}
+          onOpenArchive={() => {
+            playTapSound(muted);
+            setArchiveOpen(true);
           }}
         />
         <PeerageModal
@@ -439,9 +461,19 @@ export function TriviaGameClient({
           gender={activeGender}
           onChangeGender={handleSelectGender}
         />
+        <ArchiveModal
+          open={archiveOpen}
+          onClose={() => setArchiveOpen(false)}
+          todayKey={todayKey}
+          progress={progress}
+          gender={activeGender}
+          muted={muted}
+          onSelectDate={(dateKey) => startDailyGame(dateKey)}
+        />
         <LeaderboardModal
           open={leaderboardOpen}
           initialTab={leaderboardTab}
+          initialDate={leaderboardDate}
           onClose={() => setLeaderboardOpen(false)}
           isSignedIn={Boolean(effectiveUser)}
           authConfigured={authConfigured}
@@ -543,6 +575,7 @@ export function TriviaGameClient({
               onClick={() => {
                 playTapSound(muted);
                 setLeaderboardTab("daily");
+                setLeaderboardDate(undefined);
                 setLeaderboardOpen(true);
               }}
               className="tactile-btn inline-flex min-h-[38px] items-center justify-center rounded-xl border border-gold/60 bg-gold-soft/60 px-3 text-xs font-bold text-amber-950 hover:border-gold"
@@ -654,27 +687,41 @@ export function TriviaGameClient({
       {/* Spacer pushes primary Play triggers into lower 40% thumb zone */}
       <div className="flex-1" />
 
-      {/* Lower Thumb Zone: Daily Chronicle + Practice Game + Era Pills */}
+      {/* Lower Thumb Zone: Daily Chronicle + Archive + Practice Game + Era Pills */}
       <section className="space-y-2.5 pt-1">
-        <button
-          type="button"
-          onClick={startDailyGame}
-          className="tactile-btn flex min-h-[58px] w-full items-center justify-between rounded-2xl bg-primary px-5 py-3.5 text-left text-white shadow-md hover:bg-primary-dark"
-        >
-          <div>
-            <p className="text-[11px] font-semibold tracking-wider text-gold-soft uppercase">
-              Daily Chronicle #{dailyEdition} • {todayKey}
-            </p>
-            <p className="font-display text-xl leading-tight font-bold">
-              {todayDailyDone
-                ? `Replay Today's Daily (${todayDailyRun?.score ?? 0}/20)`
-                : "Play Today's Daily Game"}
-            </p>
-          </div>
-          <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/15 text-lg font-bold">
-            →
-          </span>
-        </button>
+        <div className="flex items-stretch gap-2">
+          <button
+            type="button"
+            onClick={() => startDailyGame(todayKey)}
+            className="tactile-btn flex min-h-[58px] flex-1 items-center justify-between rounded-2xl bg-primary px-4 py-3 text-left text-white shadow-md hover:bg-primary-dark sm:px-5"
+          >
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold tracking-wider text-gold-soft uppercase">
+                Daily Chronicle #{dailyEdition} • {todayKey}
+              </p>
+              <p className="font-display truncate text-xl leading-tight font-bold">
+                {todayDailyDone
+                  ? `Replay Today (${todayDailyRun?.score ?? 0}/20)`
+                  : "Play Today's Daily"}
+              </p>
+            </div>
+            <span className="ml-2 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/15 text-lg font-bold">
+              →
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              playTapSound(muted);
+              setArchiveOpen(true);
+            }}
+            className="tactile-btn flex min-h-[58px] shrink-0 flex-col items-center justify-center rounded-2xl border border-border-subtle bg-surface px-3.5 text-center shadow-xs hover:border-primary/40"
+          >
+            <span className="text-xs font-bold text-primary">Archive</span>
+            <span className="text-[10px] font-medium text-foreground-muted">Past days</span>
+          </button>
+        </div>
 
         {/* Practice Era Focus Pills */}
         <div className="rounded-2xl border border-border-subtle bg-surface p-3 shadow-xs">
@@ -745,9 +792,19 @@ export function TriviaGameClient({
         gender={activeGender}
         onChangeGender={handleSelectGender}
       />
+      <ArchiveModal
+        open={archiveOpen}
+        onClose={() => setArchiveOpen(false)}
+        todayKey={todayKey}
+        progress={progress}
+        gender={activeGender}
+        muted={muted}
+        onSelectDate={(dateKey) => startDailyGame(dateKey)}
+      />
       <LeaderboardModal
         open={leaderboardOpen}
         initialTab={leaderboardTab}
+        initialDate={leaderboardDate}
         onClose={() => setLeaderboardOpen(false)}
         isSignedIn={Boolean(effectiveUser)}
         authConfigured={authConfigured}

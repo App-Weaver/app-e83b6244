@@ -19,6 +19,7 @@ interface ResultsViewProps {
   mode: GameMode;
   dailyEdition?: number;
   dailyDate?: string;
+  isArchiveDaily?: boolean;
   entries: AnsweredEntry[];
   bestStreak: number;
   gender: GenderChoice;
@@ -28,12 +29,15 @@ interface ResultsViewProps {
   onPlayOtherMode: () => void;
   onHome: () => void;
   onOpenPeerage: () => void;
-  onOpenLeaderboard: (tab: "daily" | "overall") => void;
+  onOpenLeaderboard: (tab: "daily" | "overall", dateKey?: string) => void;
+  onOpenArchive: () => void;
 }
 
 export function ResultsView({
   mode,
   dailyEdition,
+  dailyDate,
+  isArchiveDaily = false,
   entries,
   bestStreak,
   gender,
@@ -44,6 +48,7 @@ export function ResultsView({
   onHome,
   onOpenPeerage,
   onOpenLeaderboard,
+  onOpenArchive,
 }: ResultsViewProps) {
   const [copied, setCopied] = useState(false);
 
@@ -122,7 +127,7 @@ export function ResultsView({
         <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => onOpenLeaderboard(mode === "daily" ? "daily" : "overall")}
+            onClick={() => onOpenLeaderboard(mode === "daily" ? "daily" : "overall", dailyDate)}
             className="tactile-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-border-subtle bg-surface px-3 text-xs font-semibold text-foreground hover:border-primary/40"
           >
             Leaderboard
@@ -140,7 +145,11 @@ export function ResultsView({
       {/* Main Distinction Card */}
       <section className="animate-card-enter mb-3 rounded-2xl border border-border-subtle bg-surface p-5 text-center shadow-xs">
         <p className="text-[11px] font-bold tracking-[0.14em] text-primary uppercase">
-          {mode === "daily" ? `Daily Chronicle #${dailyEdition ?? ""}` : "Practice Chronicle"}
+          {mode === "daily"
+            ? isArchiveDaily
+              ? `Archive • Daily #${dailyEdition ?? ""} (${dailyDate ?? ""})`
+              : `Daily Chronicle #${dailyEdition ?? ""}`
+            : "Practice Chronicle"}
         </p>
 
         <div className="mt-3 flex justify-center">
@@ -264,7 +273,15 @@ export function ResultsView({
           <span aria-hidden="true">→</span>
         </button>
 
-        {mode === "practice" && (
+        {mode === "daily" ? (
+          <button
+            type="button"
+            onClick={onOpenArchive}
+            className="tactile-btn flex min-h-[46px] w-full items-center justify-center rounded-xl border border-border-subtle bg-surface px-4 py-2.5 text-sm font-semibold text-foreground hover:border-primary/40"
+          >
+            Browse Daily Archive
+          </button>
+        ) : (
           <button
             type="button"
             onClick={onPlayOtherMode}

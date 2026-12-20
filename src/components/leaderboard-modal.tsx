@@ -9,7 +9,12 @@ import {
   getTitleForGender,
   type GenderChoice,
 } from "@/lib/peerage";
-import { getDailyEditionNumber, getTodayDateKey } from "@/lib/questions";
+import {
+  ARCHIVE_DAYS_COUNT,
+  getDailyEditionNumber,
+  getTodayDateKey,
+  shiftDateKey,
+} from "@/lib/questions";
 import { playTapSound } from "@/lib/sound";
 import type { PlayerProgress } from "@/lib/storage";
 import { CrestBadge } from "./crest-badge";
@@ -19,6 +24,7 @@ export type LeaderboardTab = "daily" | "overall";
 interface LeaderboardModalProps {
   open: boolean;
   initialTab?: LeaderboardTab;
+  initialDate?: string;
   onClose: () => void;
   isSignedIn: boolean;
   authConfigured: boolean;
@@ -28,16 +34,6 @@ interface LeaderboardModalProps {
   progress: PlayerProgress;
   gender: GenderChoice;
   muted: boolean;
-}
-
-function shiftDateKey(dateKey: string, deltaDays: number): string {
-  const [y, m, d] = dateKey.split("-").map(Number);
-  const dt = new Date(Date.UTC(y || 2025, (m || 1) - 1, d || 1));
-  dt.setUTCDate(dt.getUTCDate() + deltaDays);
-  const ny = dt.getUTCFullYear();
-  const nm = String(dt.getUTCMonth() + 1).padStart(2, "0");
-  const nd = String(dt.getUTCDate()).padStart(2, "0");
-  return `${ny}-${nm}-${nd}`;
 }
 
 function rankBadgeStyle(rank: number): string {
@@ -54,6 +50,7 @@ export function LeaderboardModal(props: LeaderboardModalProps) {
 
 function LeaderboardModalContent({
   initialTab = "daily",
+  initialDate,
   onClose,
   isSignedIn,
   authConfigured,
@@ -64,10 +61,10 @@ function LeaderboardModalContent({
   muted,
 }: LeaderboardModalProps) {
   const todayKey = useMemo(() => getTodayDateKey(), []);
-  const minDateKey = useMemo(() => shiftDateKey(todayKey, -6), [todayKey]);
+  const minDateKey = useMemo(() => shiftDateKey(todayKey, -ARCHIVE_DAYS_COUNT), [todayKey]);
 
   const [tab, setTab] = useState<LeaderboardTab>(initialTab);
-  const [selectedDate, setSelectedDate] = useState<string>(todayKey);
+  const [selectedDate, setSelectedDate] = useState<string>(initialDate || todayKey);
   const [refreshNonce, setRefreshNonce] = useState(0);
   const [data, setData] = useState<LeaderboardResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(() => hasHubApiBackend());

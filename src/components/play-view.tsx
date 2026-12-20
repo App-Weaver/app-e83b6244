@@ -28,6 +28,7 @@ interface Particle {
 interface PlayViewProps {
   mode: GameMode;
   dailyEdition?: number;
+  dailyLabel?: string;
   questions: PlayableQuestion[];
   muted: boolean;
   onExit: () => void;
@@ -40,6 +41,7 @@ const PARTICLE_COLORS = ["#D4AF37", "#1D6B48", "#7C1D2E", "#F59E0B", "#10B981"];
 export function PlayView({
   mode,
   dailyEdition,
+  dailyLabel,
   questions,
   muted,
   onExit,
@@ -213,7 +215,11 @@ export function PlayView({
           className="tactile-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-border-subtle bg-surface px-3 text-xs font-semibold text-foreground-muted hover:text-foreground"
         >
           <span aria-hidden="true">←</span>
-          <span>{mode === "daily" ? `Daily #${dailyEdition ?? ""}` : "Practice"}</span>
+          <span>
+            {mode === "daily"
+              ? `Daily #${dailyEdition ?? ""}${dailyLabel ? ` • ${dailyLabel}` : ""}`
+              : "Practice"}
+          </span>
         </button>
 
         <div className="flex items-center gap-2">

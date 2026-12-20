@@ -159,6 +159,11 @@ export async function POST(req: NextRequest) {
 
     await ensureGameSchema();
     const userId = session.user.id;
+    const rawName = (session.user.name ?? "").trim();
+    const safeDisplayName =
+      rawName && !rawName.includes("@")
+        ? rawName.slice(0, 40)
+        : "Scholar";
     const gender = parseGender(body.gender);
     const careerPoints = Math.max(0, Math.floor(Number(body.careerPoints ?? 0) || 0));
     const gamesPlayed = Math.max(0, Math.floor(Number(body.gamesPlayed ?? 0) || 0));
@@ -169,10 +174,11 @@ export async function POST(req: NextRequest) {
 
     await sql`
       INSERT INTO cc_profiles (
-        user_id, gender, career_points, games_played, best_score, best_streak, era_correct, era_total, updated_at
+        user_id, display_name, gender, career_points, games_played, best_score, best_streak, era_correct, era_total, updated_at
       )
       VALUES (
         ${userId},
+        ${safeDisplayName},
         ${gender},
         ${careerPoints},
         ${gamesPlayed},
@@ -183,6 +189,7 @@ export async function POST(req: NextRequest) {
         NOW()
       )
       ON CONFLICT (user_id) DO UPDATE SET
+        display_name = COALESCE(NULLIF(EXCLUDED.display_name, ''), cc_profiles.display_name),
         gender = COALESCE(EXCLUDED.gender, cc_profiles.gender),
         career_points = GREATEST(cc_profiles.career_points, EXCLUDED.career_points),
         games_played = GREATEST(cc_profiles.games_played, EXCLUDED.games_played),

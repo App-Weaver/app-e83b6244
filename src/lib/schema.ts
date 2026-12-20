@@ -10,6 +10,7 @@ export async function ensureGameSchema(): Promise<boolean> {
   await sql`
     CREATE TABLE IF NOT EXISTS cc_profiles (
       user_id TEXT PRIMARY KEY,
+      display_name TEXT,
       gender TEXT,
       career_points INT NOT NULL DEFAULT 0,
       games_played INT NOT NULL DEFAULT 0,
@@ -19,6 +20,11 @@ export async function ensureGameSchema(): Promise<boolean> {
       era_total JSONB NOT NULL DEFAULT '{}'::jsonb,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
+  `;
+
+  await sql`
+    ALTER TABLE cc_profiles
+    ADD COLUMN IF NOT EXISTS display_name TEXT
   `;
 
   await sql`
@@ -48,6 +54,17 @@ export async function ensureGameSchema(): Promise<boolean> {
     CREATE INDEX IF NOT EXISTS cc_runs_user_daily_idx
     ON cc_runs (user_id, daily_date)
     WHERE daily_date IS NOT NULL
+  `;
+
+  await sql`
+    CREATE INDEX IF NOT EXISTS cc_profiles_overall_rank_idx
+    ON cc_profiles (career_points DESC, best_score DESC, games_played DESC)
+  `;
+
+  await sql`
+    CREATE INDEX IF NOT EXISTS cc_runs_daily_leaderboard_idx
+    ON cc_runs (daily_date, score DESC, created_at ASC)
+    WHERE mode = 'daily' AND daily_date IS NOT NULL
   `;
 
   schemaInitialized = true;

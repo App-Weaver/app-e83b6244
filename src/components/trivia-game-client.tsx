@@ -46,6 +46,7 @@ import {
   type RunRecord,
 } from "@/lib/storage";
 import { CrestBadge } from "./crest-badge";
+import { LeaderboardModal, type LeaderboardTab } from "./leaderboard-modal";
 import { PeerageModal } from "./peerage-modal";
 import { PlayView, type AnsweredEntry } from "./play-view";
 import { ResultsView } from "./results-view";
@@ -75,6 +76,8 @@ export function TriviaGameClient({
   const [muted, setMuted] = useState(false);
   const [eraFilter, setEraFilter] = useState<EraId | "all">("all");
   const [peerageOpen, setPeerageOpen] = useState(false);
+  const [leaderboardOpen, setLeaderboardOpen] = useState(false);
+  const [leaderboardTab, setLeaderboardTab] = useState<LeaderboardTab>("daily");
 
   // Active game state
   const [activeMode, setActiveMode] = useState<GameMode>("daily");
@@ -356,6 +359,11 @@ export function TriviaGameClient({
             playTapSound(muted);
             setPeerageOpen(true);
           }}
+          onOpenLeaderboard={(tab) => {
+            playTapSound(muted);
+            setLeaderboardTab(tab);
+            setLeaderboardOpen(true);
+          }}
         />
         <PeerageModal
           open={peerageOpen}
@@ -363,6 +371,16 @@ export function TriviaGameClient({
           progress={progress}
           gender={activeGender}
           onChangeGender={handleSelectGender}
+        />
+        <LeaderboardModal
+          open={leaderboardOpen}
+          initialTab={leaderboardTab}
+          onClose={() => setLeaderboardOpen(false)}
+          isSignedIn={Boolean(effectiveUser)}
+          authConfigured={authConfigured}
+          progress={progress}
+          gender={activeGender}
+          muted={muted}
         />
       </>
     );
@@ -449,16 +467,29 @@ export function TriviaGameClient({
               {progress.dailyDaysCompleted.length === 1 ? "daily" : "dailies"}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              playTapSound(muted);
-              setPeerageOpen(true);
-            }}
-            className="tactile-btn inline-flex min-h-[40px] shrink-0 items-center rounded-xl border border-border-subtle bg-surface-muted/70 px-3 text-xs font-semibold text-foreground hover:border-primary/40"
-          >
-            Ranks
-          </button>
+          <div className="flex shrink-0 flex-col gap-1.5 sm:flex-row">
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound(muted);
+                setLeaderboardTab("daily");
+                setLeaderboardOpen(true);
+              }}
+              className="tactile-btn inline-flex min-h-[38px] items-center justify-center rounded-xl border border-gold/60 bg-gold-soft/60 px-3 text-xs font-bold text-amber-950 hover:border-gold"
+            >
+              Leaderboard
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound(muted);
+                setPeerageOpen(true);
+              }}
+              className="tactile-btn inline-flex min-h-[38px] items-center justify-center rounded-xl border border-border-subtle bg-surface-muted/70 px-3 text-xs font-semibold text-foreground hover:border-primary/40"
+            >
+              Ranks
+            </button>
+          </div>
         </div>
 
         {/* Career progress bar */}
@@ -643,6 +674,16 @@ export function TriviaGameClient({
         progress={progress}
         gender={activeGender}
         onChangeGender={handleSelectGender}
+      />
+      <LeaderboardModal
+        open={leaderboardOpen}
+        initialTab={leaderboardTab}
+        onClose={() => setLeaderboardOpen(false)}
+        isSignedIn={Boolean(effectiveUser)}
+        authConfigured={authConfigured}
+        progress={progress}
+        gender={activeGender}
+        muted={muted}
       />
     </main>
   );

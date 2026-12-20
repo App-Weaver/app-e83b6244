@@ -28,6 +28,7 @@ interface ResultsViewProps {
   onPlayOtherMode: () => void;
   onHome: () => void;
   onOpenPeerage: () => void;
+  onOpenLeaderboard: (tab: "daily" | "overall") => void;
 }
 
 export function ResultsView({
@@ -42,6 +43,7 @@ export function ResultsView({
   onPlayOtherMode,
   onHome,
   onOpenPeerage,
+  onOpenLeaderboard,
 }: ResultsViewProps) {
   const [copied, setCopied] = useState(false);
 
@@ -109,7 +111,7 @@ export function ResultsView({
   return (
     <div className="mx-auto flex min-h-[100dvh] w-full max-w-xl flex-col px-4 pt-4 pb-6">
       {/* Top Bar */}
-      <header className="mb-3 flex items-center justify-between">
+      <header className="mb-3 flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={onHome}
@@ -117,13 +119,22 @@ export function ResultsView({
         >
           ← Home
         </button>
-        <button
-          type="button"
-          onClick={() => void handleShare()}
-          className="tactile-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-border-subtle bg-surface px-3.5 text-xs font-semibold text-primary hover:border-primary/40"
-        >
-          {copied ? "✓ Result Copied" : "Share Grid"}
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => onOpenLeaderboard(mode === "daily" ? "daily" : "overall")}
+            className="tactile-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-border-subtle bg-surface px-3 text-xs font-semibold text-foreground hover:border-primary/40"
+          >
+            Leaderboard
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleShare()}
+            className="tactile-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-border-subtle bg-surface px-3 text-xs font-semibold text-primary hover:border-primary/40"
+          >
+            {copied ? "✓ Copied" : "Share"}
+          </button>
+        </div>
       </header>
 
       {/* Main Distinction Card */}

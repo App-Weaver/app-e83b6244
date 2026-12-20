@@ -82,8 +82,13 @@ export function AuthForm({ configured, initialMode = "sign-in", redirectTo = "/"
   }
 
   return (
-    <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-      <h1 className="mb-4 text-lg font-semibold">{mode === "sign-in" ? "Sign in" : "Create an account"}</h1>
+    <div className="animate-card-enter w-full max-w-sm rounded-2xl border border-border-subtle bg-surface p-6 shadow-sm">
+      <p className="text-[11px] font-bold tracking-[0.14em] text-primary uppercase">
+        Crown &amp; Chronicle
+      </p>
+      <h1 className="font-display mb-4 text-2xl font-bold text-foreground">
+        {mode === "sign-in" ? "Sign in to sync your Peerage" : "Create your Scholar Account"}
+      </h1>
       <button
         type="button"
         onClick={() => void handleGoogle()}

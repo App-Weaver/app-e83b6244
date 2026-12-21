@@ -1,4 +1,13 @@
-export type EraId = "ancient" | "medieval" | "early-modern" | "modern" | "space-race";
+export type EraId =
+  | "ancient"
+  | "medieval"
+  | "early-modern"
+  | "modern"
+  | "space-race"
+  | "literature"
+  | "composers"
+  | "renaissance"
+  | "art";
 
 export interface TriviaQuestion {
   id: string;
@@ -66,6 +75,42 @@ export const ERA_LIST: EraMeta[] = [
     badgeBg: "bg-sky-100/90",
     badgeText: "text-sky-900",
     accentHex: "#0369A1",
+  },
+  {
+    id: "literature",
+    label: "Classical & English Literature",
+    shortLabel: "Literature",
+    span: "c. 800 BC – Present",
+    badgeBg: "bg-purple-100/90",
+    badgeText: "text-purple-900",
+    accentHex: "#6B21A8",
+  },
+  {
+    id: "composers",
+    label: "Musical Composers",
+    shortLabel: "Composers",
+    span: "c. 1600 – Present",
+    badgeBg: "bg-teal-100/90",
+    badgeText: "text-teal-900",
+    accentHex: "#0F766E",
+  },
+  {
+    id: "renaissance",
+    label: "Renaissance",
+    shortLabel: "Renaissance",
+    span: "c. 1350 – 1600",
+    badgeBg: "bg-orange-100/90",
+    badgeText: "text-orange-900",
+    accentHex: "#C2410C",
+  },
+  {
+    id: "art",
+    label: "Western Art",
+    shortLabel: "Art",
+    span: "c. 500 BC – Present",
+    badgeBg: "bg-fuchsia-100/90",
+    badgeText: "text-fuchsia-900",
+    accentHex: "#A21CAF",
   },
 ];
 

@@ -29,8 +29,8 @@ interface LeaderboardModalProps {
   isSignedIn: boolean;
   authConfigured: boolean;
   guestId: string;
-  guestName: string;
-  onSaveGuestName: (name: string) => Promise<void>;
+  displayName: string;
+  onSaveDisplayName: (name: string) => Promise<void>;
   progress: PlayerProgress;
   gender: GenderChoice;
   muted: boolean;
@@ -55,8 +55,8 @@ function LeaderboardModalContent({
   isSignedIn,
   authConfigured,
   guestId,
-  guestName,
-  onSaveGuestName,
+  displayName,
+  onSaveDisplayName,
   gender,
   muted,
 }: LeaderboardModalProps) {
@@ -70,7 +70,8 @@ function LeaderboardModalContent({
   const [loading, setLoading] = useState<boolean>(() => hasHubApiBackend());
   const [error, setError] = useState<string | null>(null);
 
-  const [draftName, setDraftName] = useState(guestName);
+  const [draftName, setDraftName] = useState(displayName);
+  const [nameError, setNameError] = useState<string | null>(null);
   const [savingName, setSavingName] = useState(false);
   const [nameSaved, setNameSaved] = useState(false);
 
@@ -140,14 +141,19 @@ function LeaderboardModalContent({
     };
   }, [selectedDate, refreshNonce, isSignedIn, guestId]);
 
-  async function handleSubmitGuestName(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmitDisplayName(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const cleaned = draftName.trim().slice(0, 32);
     if (!cleaned || savingName) return;
+    if (cleaned.includes("@")) {
+      setNameError("Please choose a display name without an email address.");
+      return;
+    }
+    setNameError(null);
     setSavingName(true);
     setNameSaved(false);
     try {
-      await onSaveGuestName(cleaned);
+      await onSaveDisplayName(cleaned);
       setNameSaved(true);
       handleRefresh();
       setTimeout(() => setNameSaved(false), 2000);
@@ -337,44 +343,62 @@ function LeaderboardModalContent({
               </p>
             )}
 
-            {/* Guest Display Name Editor (sign-in optional) */}
-            {!isSignedIn && (
-              <div className="border-t border-gold/30 pt-2.5">
-                <form
-                  onSubmit={(e) => void handleSubmitGuestName(e)}
-                  className="flex items-center gap-2"
+            {/* Leaderboard Display Name Editor (available to all players, signed-in or guest) */}
+            <div className="border-t border-gold/30 pt-2.5">
+              <label
+                htmlFor="leaderboard-display-name-input"
+                className="mb-1 block text-[10px] font-bold tracking-wider text-amber-900 uppercase"
+              >
+                Your Leaderboard Name
+              </label>
+              <form
+                onSubmit={(e) => void handleSubmitDisplayName(e)}
+                className="flex items-center gap-2"
+              >
+                <input
+                  id="leaderboard-display-name-input"
+                  type="text"
+                  aria-label="Leaderboard display name"
+                  placeholder="Enter leaderboard name…"
+                  maxLength={32}
+                  value={draftName}
+                  onChange={(e) => {
+                    setDraftName(e.target.value);
+                    if (nameError) setNameError(null);
+                  }}
+                  className="min-h-[38px] flex-1 rounded-lg border border-border-subtle bg-surface px-3 py-1.5 text-xs text-foreground placeholder:text-foreground-muted focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={savingName || !draftName.trim()}
+                  className="tactile-btn inline-flex min-h-[38px] shrink-0 items-center rounded-lg bg-primary px-3 text-xs font-bold text-white hover:bg-primary-dark disabled:opacity-50"
                 >
-                  <input
-                    type="text"
-                    aria-label="Leaderboard display name"
-                    placeholder="Enter leaderboard name…"
-                    maxLength={32}
-                    value={draftName}
-                    onChange={(e) => setDraftName(e.target.value)}
-                    className="min-h-[38px] flex-1 rounded-lg border border-border-subtle bg-surface px-3 py-1.5 text-xs text-foreground placeholder:text-foreground-muted focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none"
-                  />
-                  <button
-                    type="submit"
-                    disabled={savingName || !draftName.trim()}
-                    className="tactile-btn inline-flex min-h-[38px] shrink-0 items-center rounded-lg bg-primary px-3 text-xs font-bold text-white hover:bg-primary-dark disabled:opacity-50"
+                  {savingName ? "Saving…" : nameSaved ? "✓ Saved" : "Save Name"}
+                </button>
+              </form>
+              {nameError && (
+                <p className="mt-1 text-[11px] font-medium text-crimson">{nameError}</p>
+              )}
+              <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-amber-900/80">
+                <span>
+                  {isSignedIn
+                    ? "Updates your name across Daily and Overall leaderboards."
+                    : `Playing without an account (${getTitleForGender(
+                        getPeerageById(standingOverall?.tierId ?? "villein"),
+                        gender,
+                      )})`}
+                </span>
+                {!isSignedIn && authConfigured && (
+                  <Link
+                    href="/auth"
+                    onClick={onClose}
+                    className="shrink-0 font-semibold text-primary hover:underline"
                   >
-                    {savingName ? "Saving…" : nameSaved ? "✓ Saved" : "Save Name"}
-                  </button>
-                </form>
-                <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-amber-900/80">
-                  <span>Playing without an account ({getTitleForGender(getPeerageById(standingOverall?.tierId ?? "villein"), gender)})</span>
-                  {authConfigured && (
-                    <Link
-                      href="/auth"
-                      onClick={onClose}
-                      className="font-semibold text-primary hover:underline"
-                    >
-                      Optional sign-in
-                    </Link>
-                  )}
-                </div>
+                    Optional sign-in
+                  </Link>
+                )}
               </div>
-            )}
+            </div>
           </div>
 
           {/* Loading / Error / Unconfigured / List */}

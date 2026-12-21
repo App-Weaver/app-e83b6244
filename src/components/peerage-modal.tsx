@@ -104,7 +104,7 @@ export function PeerageModal({
           {/* Era Mastery Crests */}
           <div>
             <h3 className="mb-2.5 text-xs font-semibold tracking-wider text-foreground-muted uppercase">
-              Era Mastery
+              Category &amp; Era Mastery
             </h3>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {ERA_LIST.map((era) => {

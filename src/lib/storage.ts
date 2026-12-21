@@ -9,6 +9,10 @@ export interface EraCountMap {
   "early-modern": number;
   modern: number;
   "space-race": number;
+  literature: number;
+  composers: number;
+  renaissance: number;
+  art: number;
 }
 
 export interface RunRecord {
@@ -28,6 +32,7 @@ export interface RunRecord {
 
 export interface PlayerProgress {
   gender: GenderChoice | null;
+  displayName?: string;
   guestName?: string;
   careerPoints: number;
   gamesPlayed: number;
@@ -69,6 +74,10 @@ export function emptyEraCounts(): EraCountMap {
     "early-modern": 0,
     modern: 0,
     "space-race": 0,
+    literature: 0,
+    composers: 0,
+    renaissance: 0,
+    art: 0,
   };
 }
 
@@ -98,6 +107,12 @@ export function loadLocalProgress(): PlayerProgress {
         parsed.gender === "male" || parsed.gender === "female" || parsed.gender === "neutral"
           ? parsed.gender
           : null,
+      displayName:
+        typeof parsed.displayName === "string" && parsed.displayName.trim()
+          ? parsed.displayName.slice(0, 32)
+          : typeof parsed.guestName === "string"
+            ? parsed.guestName.slice(0, 32)
+            : "",
       guestName: typeof parsed.guestName === "string" ? parsed.guestName.slice(0, 32) : "",
       careerPoints: typeof parsed.careerPoints === "number" ? parsed.careerPoints : 0,
       gamesPlayed: typeof parsed.gamesPlayed === "number" ? parsed.gamesPlayed : 0,
@@ -142,9 +157,17 @@ export function mergeProgress(local: PlayerProgress, remote: PlayerProgress): Pl
     eraTotal[key] = Math.max(local.eraTotal[key] ?? 0, remote.eraTotal[key] ?? 0);
   }
 
+  const mergedName =
+    local.displayName?.trim() ||
+    remote.displayName?.trim() ||
+    local.guestName?.trim() ||
+    remote.guestName?.trim() ||
+    "";
+
   return {
     gender: remote.gender ?? local.gender,
-    guestName: local.guestName || remote.guestName || "",
+    displayName: mergedName,
+    guestName: mergedName,
     careerPoints: Math.max(local.careerPoints, remote.careerPoints),
     gamesPlayed: Math.max(local.gamesPlayed, remote.gamesPlayed),
     dailyDaysCompleted: Array.from(dailySet).sort(),

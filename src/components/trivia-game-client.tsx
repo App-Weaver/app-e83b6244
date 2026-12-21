@@ -165,6 +165,7 @@ export function TriviaGameClient({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
+            displayName: next.displayName?.trim() || undefined,
             gender: next.gender,
             careerPoints: next.careerPoints,
             gamesPlayed: next.gamesPlayed,
@@ -186,7 +187,7 @@ export function TriviaGameClient({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             guestId: activeGuestId,
-            displayName: next.guestName?.trim() || "Guest Scholar",
+            displayName: next.displayName?.trim() || next.guestName?.trim() || "Guest Scholar",
             gender: next.gender ?? "neutral",
             careerPoints: next.careerPoints,
             gamesPlayed: next.gamesPlayed,
@@ -200,10 +201,10 @@ export function TriviaGameClient({
     [effectiveUser, guestId],
   );
 
-  const handleSaveGuestName = useCallback(
+  const handleSaveDisplayName = useCallback(
     async (name: string) => {
       const cleaned = name.trim().slice(0, 32);
-      if (!cleaned) return;
+      if (!cleaned || cleaned.includes("@")) return;
       const activeGuestId = guestId || getOrCreateGuestId();
       if (activeGuestId && !guestId) setGuestId(activeGuestId);
 
@@ -211,6 +212,7 @@ export function TriviaGameClient({
       setProgress((prev) => {
         updated = {
           ...prev,
+          displayName: cleaned,
           guestName: cleaned,
           updatedAt: new Date().toISOString(),
         };
@@ -218,7 +220,7 @@ export function TriviaGameClient({
         return updated;
       });
 
-      if (!effectiveUser && activeGuestId && hasHubApiBackend()) {
+      if (hasHubApiBackend() && (effectiveUser || activeGuestId)) {
         const latestDaily = updated.recentRuns.find(
           (r) => r.mode === "daily" && r.dailyDate === todayKey,
         );
@@ -226,7 +228,7 @@ export function TriviaGameClient({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            guestId: activeGuestId,
+            guestId: effectiveUser ? undefined : activeGuestId,
             displayName: cleaned,
             gender: updated.gender ?? "neutral",
             careerPoints: updated.careerPoints,
@@ -478,8 +480,12 @@ export function TriviaGameClient({
           isSignedIn={Boolean(effectiveUser)}
           authConfigured={authConfigured}
           guestId={guestId}
-          guestName={progress.guestName ?? ""}
-          onSaveGuestName={handleSaveGuestName}
+          displayName={
+            progress.displayName?.trim() ||
+            progress.guestName?.trim() ||
+            (effectiveUser?.name && !effectiveUser.name.includes("@") ? effectiveUser.name : "")
+          }
+          onSaveDisplayName={handleSaveDisplayName}
           progress={progress}
           gender={activeGender}
           muted={muted}
@@ -728,7 +734,7 @@ export function TriviaGameClient({
           <div className="mb-2 flex items-center justify-between">
             <span className="text-xs font-bold text-foreground">Practice Focus</span>
             <span className="text-[11px] text-foreground-muted">
-              Ancient • Medieval • Early Mod • Modern • Space Race
+              9 History &amp; Culture Categories
             </span>
           </div>
           <div className="mb-2.5 flex flex-wrap gap-1.5">
@@ -744,7 +750,7 @@ export function TriviaGameClient({
                   : "bg-surface-muted text-foreground-muted hover:text-foreground"
               }`}
             >
-              All Western Eras
+              All Categories
             </button>
             {ERA_LIST.map((era) => {
               const active = eraFilter === era.id;
@@ -776,7 +782,7 @@ export function TriviaGameClient({
             <span>
               Start Practice Game (
               {eraFilter === "all"
-                ? "All 5 Eras"
+                ? "All 9 Categories"
                 : ERA_LIST.find((e) => e.id === eraFilter)?.label}
               )
             </span>
@@ -809,8 +815,12 @@ export function TriviaGameClient({
         isSignedIn={Boolean(effectiveUser)}
         authConfigured={authConfigured}
         guestId={guestId}
-        guestName={progress.guestName ?? ""}
-        onSaveGuestName={handleSaveGuestName}
+        displayName={
+          progress.displayName?.trim() ||
+          progress.guestName?.trim() ||
+          (effectiveUser?.name && !effectiveUser.name.includes("@") ? effectiveUser.name : "")
+        }
+        onSaveDisplayName={handleSaveDisplayName}
         progress={progress}
         gender={activeGender}
         muted={muted}

@@ -44,7 +44,7 @@ export async function GET() {
     const userIds = getSessionUserIds(session);
 
     const profileRows = await sql`
-      SELECT user_id, gender, career_points, games_played, best_score, best_streak, era_correct, era_total, updated_at
+      SELECT user_id, display_name, gender, career_points, games_played, best_score, best_streak, era_correct, era_total, updated_at
       FROM cc_profiles
       WHERE user_id = ANY(${userIds})
       ORDER BY updated_at DESC
@@ -68,6 +68,7 @@ export async function GET() {
     `;
 
     let gender: GenderChoice | null = null;
+    let displayName = "";
     let careerPoints = 0;
     let gamesPlayed = 0;
     let bestScore = 0;
@@ -78,6 +79,9 @@ export async function GET() {
 
     for (const row of profileRows) {
       if (!gender) gender = parseGender(row.gender);
+      if (!displayName && typeof row.display_name === "string" && row.display_name.trim()) {
+        displayName = row.display_name.trim().slice(0, 32);
+      }
       careerPoints = Math.max(careerPoints, Number(row.career_points ?? 0));
       gamesPlayed = Math.max(gamesPlayed, Number(row.games_played ?? 0));
       bestScore = Math.max(bestScore, Number(row.best_score ?? 0));
@@ -116,6 +120,7 @@ export async function GET() {
 
     const progress: PlayerProgress = {
       gender,
+      displayName,
       careerPoints,
       gamesPlayed,
       dailyDaysCompleted,
@@ -147,6 +152,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = (await req.json()) as {
+      displayName?: unknown;
       gender?: unknown;
       careerPoints?: unknown;
       gamesPlayed?: unknown;
@@ -159,11 +165,15 @@ export async function POST(req: NextRequest) {
 
     await ensureGameSchema();
     const userId = session.user.id;
-    const rawName = (session.user.name ?? "").trim();
-    const safeDisplayName =
-      rawName && !rawName.includes("@")
-        ? rawName.slice(0, 40)
-        : "Scholar";
+    const rawCustomName =
+      typeof body.displayName === "string"
+        ? body.displayName.replace(/[\u0000-\u001F\u007F]/g, "").trim()
+        : "";
+    const hasCustomName = Boolean(rawCustomName && !rawCustomName.includes("@"));
+    const rawAuthName = (session.user.name ?? "").trim();
+    const defaultDisplayName =
+      rawAuthName && !rawAuthName.includes("@") ? rawAuthName.slice(0, 32) : "Scholar";
+    const safeDisplayName = hasCustomName ? rawCustomName.slice(0, 32) : defaultDisplayName;
     const gender = parseGender(body.gender);
     const careerPoints = Math.max(0, Math.floor(Number(body.careerPoints ?? 0) || 0));
     const gamesPlayed = Math.max(0, Math.floor(Number(body.gamesPlayed ?? 0) || 0));
@@ -189,7 +199,10 @@ export async function POST(req: NextRequest) {
         NOW()
       )
       ON CONFLICT (user_id) DO UPDATE SET
-        display_name = COALESCE(NULLIF(EXCLUDED.display_name, ''), cc_profiles.display_name),
+        display_name = CASE
+          WHEN ${hasCustomName} THEN EXCLUDED.display_name
+          ELSE COALESCE(NULLIF(TRIM(cc_profiles.display_name), ''), EXCLUDED.display_name)
+        END,
         gender = COALESCE(EXCLUDED.gender, cc_profiles.gender),
         career_points = GREATEST(cc_profiles.career_points, EXCLUDED.career_points),
         games_played = GREATEST(cc_profiles.games_played, EXCLUDED.games_played),

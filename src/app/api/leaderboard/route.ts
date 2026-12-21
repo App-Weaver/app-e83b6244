@@ -267,6 +267,18 @@ export async function POST(req: NextRequest) {
         updated_at = NOW()
     `;
 
+    // Keep any linked accounts for a signed-in user in sync with their chosen leaderboard name
+    if (session) {
+      const linkedIds = getSessionUserIds(session).filter((id) => id !== targetUserId);
+      if (linkedIds.length > 0) {
+        await sql`
+          UPDATE cc_profiles
+          SET display_name = ${displayName}, updated_at = NOW()
+          WHERE user_id = ANY(${linkedIds})
+        `;
+      }
+    }
+
     if (body.run && typeof body.run.id === "string" && body.run.id.trim()) {
       const r = body.run;
       const runId = body.run.id.trim().slice(0, 80);
